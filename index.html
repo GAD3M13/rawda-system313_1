@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة متابعة الإدارة - عرض شامل</title>
+    <style>
+        :root { --primary: #1a237e; --secondary: #2e7d32; --warning: #fbc02d; --bg: #eceff1; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); padding: 15px; direction: rtl; margin: 0; }
+        .container { max-width: 1300px; margin: auto; }
+        h2 { text-align: center; color: var(--primary); margin-bottom: 25px; }
+
+        /* الإحصائيات السريعة للإدارة */
+        .stats-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 15px; border-radius: 12px; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-top: 4px solid var(--primary); }
+        .stat-card p { margin: 5px 0 0; font-size: 24px; font-weight: bold; color: var(--primary); }
+
+        .search-box { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ccc; margin-bottom: 20px; font-size: 16px; box-sizing: border-box; }
+
+        /* الجدول */
+        .table-container { background: white; border-radius: 15px; overflow-x: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border-top: 6px solid var(--primary); }
+        table { width: 100%; border-collapse: collapse; min-width: 1100px; }
+        th { background: var(--primary); color: white; padding: 15px; font-size: 14px; white-space: nowrap; }
+        td { padding: 12px; text-align: center; border-bottom: 1px solid #eee; font-size: 14px; }
+        
+        /* تلوين الصفوف */
+        .row-expired { background-color: #ffebee !important; } 
+        .row-warning { background-color: #fffde7 !important; }
+        
+        .status-badge { padding: 5px 10px; border-radius: 50px; font-size: 12px; font-weight: bold; display: inline-block; }
+        .bg-expired { background: #d32f2f; color: white; }
+        .bg-warning { background: #fbc02d; color: #000; }
+        .bg-active { background: #2e7d32; color: white; }
+
+        .phone-link { color: var(--primary); text-decoration: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>لوحة متابعة شؤون الطلاب - الإدارة</h2>
+
+    <div class="stats-bar">
+        <div class="stat-card"><h3>إجمالي الطلاب</h3><p id="all-count">0</p></div>
+        <div class="stat-card" style="border-color: var(--secondary)"><h3>نشط</h3><p id="active-count" style="color: var(--secondary)">0</p></div>
+        <div class="stat-card"><h3>منتهي الاشتراك</h3><p id="expired-count" style="color: #d32f2f">0</p></div>
+    </div>
+
+    <input type="text" id="search" class="search-box" placeholder="🔍 ابحث عن طالب..." onkeyup="doSearch()">
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>اسم الطالب والأب</th>
+                    <th>هاتف الأب</th>
+                    <th>هاتف الأم</th>
+                    <th>الشفت</th>
+                    <th>حالة الاشتراك</th>
+                    <th>بداية الاشتراك</th>
+                    <th>نهاية الاشتراك</th>
+                </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+    const supabaseUrl = "https://jvhcgywjvbpiphoumzwx.supabase.co";
+    const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp2aGNneXdqdmJwaXBob3Vtend4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3NjE3NjgsImV4cCI6MjA5MjMzNzc2OH0.PcWx-2-1cY1U_m_XlM0FJNqTB4ewCu1PkGsKusLOdAo";
+    const _supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+    async function loadData() {
+        const { data, error } = await _supabase.from('kids').select('*');
+        if (error) return;
+
+        const tbody = document.getElementById("tbody");
+        const today = new Date();
+        today.setHours(0,0,0,0);
+
+        // الفرز: المنتهي يظهر أولاً
+        const processedData = data.map(item => {
+            const endDate = new Date(item.end);
+            endDate.setHours(0,0,0,0);
+            const diffDays = Math.ceil((endDate - today) / (1000 * 60 * 60 * 24));
+            return { ...item, diffDays };
+        }).sort((a, b) => a.diffDays - b.diffDays);
+
+        let active=0, expired=0;
+
+        tbody.innerHTML = processedData.map(item => {
+            let rowClass = "", statusLabel = "", badgeClass = "bg-active";
+            
+            if (item.diffDays < 0) { 
+                rowClass = "row-expired"; expired++; 
+                statusLabel = `منتهي (${Math.abs(item.diffDays)} يوم)`;
+                badgeClass = "bg-expired";
+            } else if (item.diffDays <= 3) { 
+                rowClass = "row-warning"; 
+                statusLabel = `باقي ${item.diffDays} يوم`;
+                badgeClass = "bg-warning";
+                active++;
+            } else { 
+                active++; 
+                statusLabel = `باقي ${item.diffDays} يوم`;
+            }
+
+            return `
+                <tr class="${rowClass}">
+                    <td style="font-weight:bold;">${item.student} ${item.father}</td>
+                    <td><a class="phone-link" href="tel:${item.fatherPhone}">${item.fatherPhone}</a></td>
+                    <td><a class="phone-link" href="tel:${item.motherPhone}">${item.motherPhone}</a></td>
+                    <td>${item.shift}</td>
+                    <td><span class="status-badge ${badgeClass}">${statusLabel}</span></td>
+                    <td>${item.start}</td>
+                    <td>${item.end}</td>
+                </tr>`;
+        }).join('');
+
+        document.getElementById("all-count").innerText = data.length;
+        document.getElementById("active-count").innerText = active;
+        document.getElementById("expired-count").innerText = expired;
+    }
+
+    function doSearch() {
+        const val = document.getElementById("search").value.toLowerCase();
+        const rows = document.getElementById("tbody").getElementsByTagName("tr");
+        for (let row of rows) {
+            row.style.display = row.innerText.toLowerCase().includes(val) ? "" : "none";
+        }
+    }
+
+    loadData();
+</script>
+</body>
+</html>
